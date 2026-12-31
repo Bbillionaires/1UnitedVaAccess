@@ -53,9 +53,11 @@ export default async function AdminRequest({ params }: { params: Promise<{ id: s
       </div>
       {b && <section className="card"><div className="row between"><h2>Billing: {money(b.monthly_cents)} a month</h2><span className={`tag ${b.status === "active" ? "good" : "bad"}`}>{{ unpaid: "Not paid yet", active: "Paid up", past_due: "Overdue", cancelled: "Ended" }[b.status as string]}</span></div>
         <p>{shouldLock(b) ? "Managed tools should be locked." : b.grace_until ? `Managed tools lock on ${formatWhen(new Date(b.grace_until), config.timezone)} unless they pay.` : "Managed tools are open."}</p>
+        {b.first_sent_at && <p className="note turn">Says they sent {money(b.monthly_cents)} by {b.first_method === "zelle" ? "Zelle" : "Cash App"}, note <strong>{b.pay_code}</strong>. Check that it arrived, then mark as paid.</p>}
+        {b.status !== "cancelled" && <p className="soft">{b.paypal_id ? "Pays monthly with PayPal." : "Monthly PayPal payments aren't on."}{b.paid_until && ` Paid until ${formatWhen(new Date(b.paid_until), config.timezone)}.`}</p>}
         {b.status !== "cancelled" && <div className="row">
-          {!b.stripe_subscription_id && b.status !== "active" && <ActionForm action={teamBillingAction} fields={{ ...f, do: "paid" }} label="Mark as paid" kind="sm" />}
-          {!b.stripe_subscription_id && b.status === "active" && <ActionForm action={teamBillingAction} fields={{ ...f, do: "overdue" }} label="Mark as overdue" kind="quiet sm" />}
+          {!b.paypal_id && b.status !== "active" && <ActionForm action={teamBillingAction} fields={{ ...f, do: "paid" }} label="Mark as paid" kind="sm" />}
+          {!b.paypal_id && b.status === "active" && <ActionForm action={teamBillingAction} fields={{ ...f, do: "overdue" }} label="Mark as overdue" kind="quiet sm" />}
           {b.manual_lock ? <ActionForm action={teamBillingAction} fields={{ ...f, do: "release" }} label="Release the lock" kind="quiet sm" /> : <ActionForm action={teamBillingAction} fields={{ ...f, do: "lock" }} label="Lock tools now" kind="quiet sm" confirm="Lock this client out of the tools you manage?" />}
           <ActionForm action={teamBillingAction} fields={{ ...f, do: "end" }} label="End service" kind="danger sm" confirm="End service, stop billing and lock their managed tools? This can't be undone here." /></div>}
       </section>}

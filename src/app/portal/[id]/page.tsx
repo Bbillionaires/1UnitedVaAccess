@@ -1,18 +1,20 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
+import { after } from "next/server";
 import { ActionForm } from "@/components/ActionForm";
 import { SlotPicker } from "@/components/SlotPicker";
 import { money, Track, VaCard } from "@/components/ui";
 import { requireUser } from "@/lib/auth";
 import { config } from "@/lib/config";
 import { db, one, type Row } from "@/lib/db";
-import { availableSlots, monthlyCents } from "@/lib/flow";
+import { availableSlots, monthlyCents, settle } from "@/lib/flow";
+import { firstMethods, syncPaypal } from "@/lib/paypal";
 import { formatWhen } from "@/lib/slots";
 import { shouldLock, type Tool } from "@/lib/tools";
 import { onPlatform } from "@/lib/tools/phone-platform";
 import { KIND_NAME } from "@/lib/tools/types";
-import { cancelAction, chooseAction, connectToolAction, payAction, rescheduleAction, toolOwnerAction } from "../../actions";
+import { cancelAction, chooseAction, connectToolAction, payAction, rescheduleAction, sentAction, toolOwnerAction } from "../../actions";
 
 export const metadata: Metadata = { title: "Your account" };
 
@@ -72,12 +74,20 @@ async function Booked({ r }: { r: Row }) {
 }
 
 async function Hired({ r, paid }: { r: Row; paid: boolean }) {
-  const billing = (await one(db, `select * from billing where request_id = $1`, [r.id]))!;
+  const load = async () => (await one(db, `select * from billing where request_id = $1`, [r.id]))!;
+  let billing = await load();
+  if (billing.paypal_pending_id || (paid && billing.status !== "active")) {
+    const before = billing.status;
+    try { await syncPaypal(r.id); } catch (e) { console.error((e as Error).message); }
+    billing = await load();
+    if (billing.status !== before) after(() => settle(r.id).catch((e) => console.error(e)));
+  }
   const tools = await db.query<Tool>(`select * from tools where request_id = $1`, [r.id]);
   const partners = await db.query(`select * from partners order by name`);
   const extras = partners.filter((p) => ["slack", "email"].includes(p.category));
   const locked = shouldLock(billing);
-  const due = billing.grace_until && new Intl.DateTimeFormat("en-US", { timeZone: r.client_timezone, month: "long", day: "numeric" }).format(new Date(billing.grace_until));
+  const day = (d: string | null) => d && new Intl.DateTimeFormat("en-US", { timeZone: r.client_timezone, month: "long", day: "numeric" }).format(new Date(d));
+  const due = day(billing.grace_until);
   const ready = tools.every((t) => t.status === "active");
   return (
     <main className="wrap stack-lg">
@@ -87,12 +97,9 @@ async function Hired({ r, paid }: { r: Row; paid: boolean }) {
         <div className="row between"><h2>{money(billing.monthly_cents)} a month</h2>
           {billing.status === "active" ? <span className="tag good">Paid up</span> : <span className="tag turn">{billing.status === "past_due" ? "Payment overdue" : "Payment needed"}</span>}</div>
         {locked ? <p>The tools we manage are paused. {billing.status === "active" ? "Reply to any of our emails to sort it out." : "They come back as you left them once you're paid up."}</p>
-          : billing.status === "unpaid" ? <p>{paid ? "Thanks! Your payment is being confirmed, which usually takes under a minute. Reload to check." : `Start your plan by ${due} to keep your tools open. We'll set up anything that's waiting as soon as you do.`}</p>
+          : billing.status === "unpaid" ? <p>{billing.first_sent_at ? "Thanks! We'll email you if we can't find your payment. Your tools get set up once we see it." : billing.paypal_id ? "Thanks! PayPal is confirming your first payment. Reload in a minute to check." : `Start your plan by ${due} to keep your tools open. We'll set up anything that's waiting as soon as you do.`}</p>
           : billing.status === "past_due" ? <p>Update your payment by {due} to keep your tools open.</p> : null}
-        {(config.stripeKey && !(paid && billing.status === "unpaid")) ? (
-          <ActionForm action={payAction} fields={{ request_id: r.id }} busy="Opening checkout…" kind={billing.status === "active" ? "quiet" : ""}
-            label={billing.stripe_subscription_id ? (billing.status === "active" ? "Manage payment" : "Update payment") : "Start your plan"} />
-        ) : !config.stripeKey && billing.status !== "active" ? <p className="soft">We'll email you an invoice.</p> : null}
+        <Pay r={r} b={billing} until={day(billing.paid_until)} />
       </section>
       <section className="stack"><h2>Your tools</h2>
         <div className="grid">{(["slack", "trello", "phone"] as const).map((k) => <ToolCard key={k} kind={k} tool={tools.find((t) => t.kind === k)} r={r} partners={partners.filter((p) => p.category === k)} />)}</div>
@@ -103,6 +110,27 @@ async function Hired({ r, paid }: { r: Row; paid: boolean }) {
             {extras.some((p) => p.is_affiliate) && " We may earn a commission from referral links."} You don't need either to work with {r.va_name}.</p></section>
       )}
     </main>
+  );
+}
+
+/** PayPal every month. Zelle or Cash App can cover the first one. */
+function Pay({ r, b, until }: { r: Row; b: Row; until: string | null }) {
+  const f = { request_id: r.id }, first = !b.first_paid_at || !config.paypal ? firstMethods() : [];
+  if (b.status === "active") {
+    if (b.paypal_id) return <p className="soft">PayPal pays this every month{until && `, next on ${until}`}. To change how you pay, open PayPal.</p>;
+    if (!config.paypal) return null;
+    return <><p>{until ? `You're paid until ${until}. Turn on PayPal so the next month is paid by itself. It won't charge you before then.` : "Turn on PayPal to pay every month by itself."}</p><ActionForm action={payAction} fields={f} label="Set up monthly PayPal" busy="Opening PayPal…" /></>;
+  }
+  if (b.first_sent_at || (b.status === "unpaid" && b.paypal_id)) return null;
+  if (!config.paypal && !first.length) return <p className="soft">We'll email you an invoice.</p>;
+  return (
+    <>
+      {config.paypal && <ActionForm action={payAction} fields={f} label={b.status === "past_due" ? "Pay with PayPal" : "Start your plan with PayPal"} busy="Opening PayPal…" />}
+      {first.length > 0 && <details open={!config.paypal}><summary>{config.paypal ? "Pay the first month with Zelle or Cash App" : "How to pay"}</summary>
+        <div className="stack"><p>Send exactly {money(b.monthly_cents)} and put <strong>{b.pay_code}</strong> in the note, so we know it's yours.{config.paypal && " After the first month, you'll pay with PayPal."}</p>
+          <ActionForm action={sentAction} fields={f} label="I've sent it" kind="quiet">
+            <fieldset className="stack" style={{ border: 0, padding: 0, margin: 0 }}><legend className="q">Sent with</legend>{first.map((m, i) => <label className="check" key={m.id}><input type="radio" name="method" value={m.id} defaultChecked={i === 0} required /><span>{m.name} to <strong>{m.to}</strong></span></label>)}</fieldset></ActionForm></div></details>}
+    </>
   );
 }
 

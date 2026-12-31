@@ -1,3 +1,4 @@
+import { randomBytes } from "node:crypto";
 import { loginUrl } from "./auth";
 import { config } from "./config";
 import { db, one, type Db, type Row } from "./db";
@@ -6,7 +7,7 @@ import { busyTimes, deleteEvent, upsertEvent } from "./google";
 import type { Answers } from "./intake";
 import { fillCandidates } from "./matching";
 import { formatWhen, openSlots, type Busy } from "./slots";
-import { endSubscription } from "./stripe";
+import { checkBilling, stopPaypal } from "./paypal";
 import { log, reconcile, type Tool } from "./tools";
 import type { Kind } from "./tools/types";
 
@@ -281,8 +282,8 @@ export async function chooseVa(id: number, vaId: number, actor: "client" | "team
 
     await d.query(`update requests set stage = 'hired', chosen_va_id = $2, hired_at = now(), terms_accepted_at = case when $3 then now() end where id = $1`, [id, vaId, actor === "client"]);
     // First payment is due within the same grace period as any later one.
-    await d.query(`insert into billing (request_id, monthly_cents, grace_until) values ($1,$2, now() + $3 * interval '1 day')`,
-      [id, monthlyCents(va.hourly_rate_cents, r.hours_per_week), config.graceDays]);
+    await d.query(`insert into billing (request_id, monthly_cents, grace_until, pay_code) values ($1,$2, now() + $3 * interval '1 day', $4)`,
+      [id, monthlyCents(va.hourly_rate_cents, r.hours_per_week), config.graceDays, `VA-${id}-${randomBytes(3).toString("hex").toUpperCase()}`]);
     await d.query(`insert into tools (request_id, kind, owner) values ($1,'slack','agency')`, [id]);
     for (const kind of ["trello", "phone"] as const) {
       const owner = r.answers[kind];
@@ -364,15 +365,16 @@ export async function retryTool(toolId: number): Promise<number> {
 // ---------- Billing ----------
 
 /** One place that turns a payment status into everything that follows from it. */
-export async function applyBilling(id: number, status: "active" | "past_due" | "cancelled", actor: string, stripe: { customer?: string; subscription?: string } = {}): Promise<void> {
+export async function applyBilling(id: number, status: "active" | "past_due" | "cancelled", actor: string): Promise<void> {
   await db.tx(async (d) => {
     const b = await one(d, `select * from billing where request_id = $1 for update`, [id]);
     if (!b) return;
     if (b.status === "cancelled" && status !== "cancelled") return;
     await d.query(
-      `update billing set status = $2, stripe_customer_id = coalesce($3, stripe_customer_id), stripe_subscription_id = coalesce($4, stripe_subscription_id),
-         grace_until = case when $2 = 'past_due' then case when status = 'past_due' then grace_until else now() + $5 * interval '1 day' end end, updated_at = now()
-       where request_id = $1`, [id, status, stripe.customer ?? null, stripe.subscription ?? null, config.graceDays]);
+      `update billing set status = $2, first_paid_at = case when $2 = 'active' then coalesce(first_paid_at, now()) else first_paid_at end,
+         first_sent_at = case when $2 = 'active' then null else first_sent_at end,
+         grace_until = case when $2 = 'past_due' then case when status = 'past_due' then grace_until else now() + $3 * interval '1 day' end end, updated_at = now()
+       where request_id = $1`, [id, status, config.graceDays]);
     if (b.status === status) return;
     if (status === "cancelled") await d.query(`update requests set stage = 'cancelled' where id = $1`, [id]);
     await log(d, id, actor, { active: "Payment is up to date", past_due: "Payment failed or is overdue", cancelled: "Service ended" }[status]);
@@ -385,6 +387,12 @@ export async function applyBilling(id: number, status: "active" | "past_due" | "
   });
 }
 
+/** The team saw the money arrive, so the client is covered for a month from now. */
+export async function markPaid(id: number): Promise<void> {
+  await db.query(`update billing set paid_until = now() + interval '1 month' where request_id = $1 and status in ('unpaid','past_due')`, [id]);
+  await applyBilling(id, "active", "team");
+}
+
 export async function setManualLock(id: number, on: boolean): Promise<void> {
   await db.query(`update billing set manual_lock = $2, updated_at = now() where request_id = $1`, [id, on]);
   await log(db, id, "team", on ? "Locked the client's tools" : "Released the lock");
@@ -393,8 +401,9 @@ export async function setManualLock(id: number, on: boolean): Promise<void> {
 export async function endService(id: number): Promise<void> {
   const b = await one(db, `select * from billing where request_id = $1`, [id]);
   if (!b) throw new FlowError("This client hasn't started service.");
-  // Stop the money first. If Stripe fails, nothing else changes and the team can try again.
-  if (b.stripe_subscription_id) await endSubscription(b.stripe_subscription_id);
+  // Stop the money first. If PayPal fails, nothing else changes and the team can try again.
+  if (config.paypal) await stopPaypal(b);
+  else if (b.paypal_id) throw new FlowError("PayPal isn't connected, so their monthly payment can't be stopped from here. Add the keys back first.");
   await applyBilling(id, "cancelled", "team");
 }
 
@@ -403,6 +412,7 @@ export async function endService(id: number): Promise<void> {
 export async function runSchedule(): Promise<{ requests: number; failed: number }> {
   await db.query(`delete from login_tokens where expires_at < now() - interval '1 day'`);
   await db.query(`delete from sessions where expires_at < now()`);
+  await checkBilling();
   const rows = await db.query<{ id: number }>(
     `select r.id from requests r where exists (select 1 from meetings m where m.request_id = r.id and m.sync in ('pending','error') and m.ends_at > now() - interval '1 day')
        or exists (select 1 from tools t where t.request_id = r.id and t.owner = 'agency') order by r.id`);

@@ -9,7 +9,7 @@ First draft, for you to change. The questions live in `src/lib/intake.ts`, so a 
 | 1. Book | Answers the questions and picks a time | Two VAs matched, calendar invite and Meet link sent, bios emailed | Steps in only if fewer than two VAs match |
 | 2. Meet | Reads the bios and joins the call | VAs asked to confirm, anyone who can't come replaced, reminders sent | Hosts the call |
 | 3. Choose | Picks a VA and accepts the service rules, or asks to meet two others | Slack channel created with the first tasks posted | Sends the Slack guest invite, unless the client is on paid Slack |
-| 4. Pay | Starts the monthly plan | Trello board and phone created. Client picks a number and adds money for calls | Confirms Zelle and Cash App payments |
+| 4. Pay | Starts the monthly plan with PayPal, or pays the first month by Zelle or Cash App | Trello board and phone created. Client registers with One United Calls, picks a number and adds money for calls | Confirms Zelle and Cash App payments |
 | 5. Work | Uses the tools | Watches payments | Nothing |
 
 ## The questions
@@ -42,6 +42,8 @@ First draft, for you to change. The questions live in `src/lib/intake.ts`, so a 
 1. A payment fails, or the first one isn't made. The client gets 5 days (`GRACE_DAYS`).
 2. After that, tools you own lock: the Slack channel is archived, the Trello board is closed, the phone is paused and any live call ends. 911 still works.
 3. When they pay, everything reopens. Nothing is deleted.
+
+PayPal reports payments by itself. A first month paid by Zelle or Cash App lasts one month. We email the client 5 days before it ends to turn on PayPal, and it counts as unpaid if they don't.
 
 You can also lock or release a client by hand on their page.
 

@@ -4,6 +4,7 @@ import * as flow from "@/lib/flow";
 import type { Answers } from "@/lib/intake";
 import { seedSampleVas } from "@/lib/sample-data";
 import { phonesFor } from "@/lib/phones";
+import { checkBilling, firstPaymentSent, planUrl, syncPaypal } from "@/lib/paypal";
 import { PROVIDERS } from "@/lib/tools";
 
 const answers = (email: string, more: Answers = {}): Answers => ({
@@ -52,11 +53,11 @@ function fakeServices(override: (c: Call) => { status?: number; body: any } | un
 const sent = (part: string, method?: string) => calls.filter((c) => c.url.includes(part) && (!method || c.method === method));
 
 beforeEach(async () => {
-  await db.query(`truncate users, vas, requests, emails restart identity cascade`);
+  await db.query(`truncate users, vas, requests, emails, paypal_plans restart identity cascade`);
   await seedSampleVas(db);
 });
 afterEach(() => {
-  for (const k of [...Object.keys(KEYS), "GOOGLE_CLIENT_ID", "GOOGLE_CLIENT_SECRET", "GOOGLE_REFRESH_TOKEN", "RESEND_API_KEY", "EMAIL_FROM"]) delete process.env[k];
+  for (const k of [...Object.keys(KEYS), "GOOGLE_CLIENT_ID", "GOOGLE_CLIENT_SECRET", "GOOGLE_REFRESH_TOKEN", "RESEND_API_KEY", "EMAIL_FROM", "PAYPAL_CLIENT_ID", "PAYPAL_CLIENT_SECRET", "ZELLE_TO", "ADMIN_EMAILS"]) delete process.env[k];
   vi.unstubAllGlobals();
 });
 
@@ -144,17 +145,17 @@ test("connected: Slack opens on choice, Trello after payment, both lock and reop
   expect((await tool(id, "slack")).detail).toContain("single-channel guest");
   expect(sent("trello.com")).toHaveLength(0);
 
-  await flow.applyBilling(id, "active", "stripe", { customer: "cus", subscription: "sub" });
+  await flow.applyBilling(id, "active", "PayPal");
   await flow.settle(id);
   expect(await tool(id, "trello")).toMatchObject({ status: "active", external_id: "B1", url: "https://trello.com/b/AbCd1234/x" });
   expect(sent("/1/cards", "POST").map((c) => new URL(c.url).searchParams.get("name"))).toEqual(["Call new leads", "Update the CRM"]);
   expect(calls.some((c) => c.url.includes("secret-token"))).toBe(false);
 
-  await flow.applyBilling(id, "past_due", "stripe");
+  await flow.applyBilling(id, "past_due", "PayPal");
   await flow.settle(id);
   expect((await tool(id, "trello")).status).toBe("active"); // Still inside the grace period
   const due = (await one(db, `select grace_until from billing where request_id = $1`, [id]))!.grace_until;
-  await flow.applyBilling(id, "past_due", "stripe");
+  await flow.applyBilling(id, "past_due", "PayPal");
   expect((await one(db, `select grace_until from billing where request_id = $1`, [id]))!.grace_until).toEqual(due); // A second failure doesn't extend it
   await expireGrace(id);
   await flow.runSchedule();
@@ -165,7 +166,7 @@ test("connected: Slack opens on choice, Trello after payment, both lock and reop
   expect(sent("closed=true")).toHaveLength(1);
   expect(await db.query(`select 1 from emails where subject like '%paused%'`)).toHaveLength(1);
 
-  await flow.applyBilling(id, "active", "stripe");
+  await flow.applyBilling(id, "active", "PayPal");
   await flow.settle(id);
   expect((await tool(id, "trello")).status).toBe("active");
   expect(await tool(id, "slack")).toMatchObject({ status: "active", todo: "finish" });
@@ -284,4 +285,92 @@ test("a VA's hours can't be sold twice", async () => {
   const va = (await picks(a))[0].va_id;
   const r = await Promise.allSettled([flow.chooseVa(a, va, "client"), flow.chooseVa(b, va, "client")]);
   expect(r.filter((x) => x.status === "fulfilled")).toHaveLength(1);
+});
+
+const DAY = 86_400_000;
+const bill = async (id: number) => (await one(db, `select * from billing where request_id = $1`, [id]))!;
+/** PayPal, as far as subscriptions go. */
+function fakePaypal() {
+  Object.assign(process.env, { PAYPAL_CLIENT_ID: "a", PAYPAL_CLIENT_SECRET: "b", ZELLE_TO: "pay@agency.test", ADMIN_EMAILS: "boss@agency.test" });
+  const subs: any[] = [];
+  let down = false, n = 0;
+  fakeServices((c) => {
+    if (!c.url.includes("paypal.com")) return;
+    if (down) return { status: 500, body: {} };
+    const path = new URL(c.url).pathname, [, id, act] = path.match(/subscriptions\/([^/]+)\/?(\w*)/) ?? [], s = subs.find((x) => x.id === id);
+    if (s) { if (act === "cancel") { if (!["ACTIVE", "SUSPENDED"].includes(s.status)) return { status: 422, body: {} }; s.status = "CANCELLED"; } return { body: s }; }
+    if (path.endsWith("/subscriptions")) { const x = { ...JSON.parse(c.body), id: `I-${++n}`, status: "APPROVAL_PENDING", links: [{ rel: "approve", href: `https://www.paypal.com/approve/${n}` }] }; subs.push(x); return { status: 201, body: x }; }
+    return { status: 201, body: { id: `X-${++n}`, access_token: "t" } };
+  });
+  const approve = (s: any, paid = true) => Object.assign(s, { status: "ACTIVE", billing_info: { failed_payments_count: 0, next_billing_time: new Date(Date.now() + 30 * DAY).toISOString(), ...(paid ? { last_payment: { time: new Date().toISOString() } } : {}) } });
+  return { subs, approve, setDown: (v: boolean) => { down = v; } };
+}
+
+test("PayPal plan: active once PayPal has the first payment, overdue when one fails, stopped when service ends", async () => {
+  const p = fakePaypal(), id = await hire("dana@lee.test");
+  const [url, again] = await Promise.all([planUrl(id), planUrl(id)]);
+  expect(again).toBe(url); // Two clicks lead to the same approval
+  const s = p.subs.find((x) => x.links[0].href === url);
+  expect(s).toMatchObject({ custom_id: String(id) });
+  expect(s.start_time).toBeUndefined();
+  await syncPaypal(id);
+  expect((await bill(id)).status).toBe("unpaid");
+  p.approve(s, false);
+  await syncPaypal(id);
+  expect(await bill(id)).toMatchObject({ status: "unpaid", paypal_id: s.id }); // Approved, not charged yet
+  p.approve(s);
+  await flow.runSchedule();
+  expect((await bill(id)).status).toBe("active");
+  expect((await tool(id, "trello")).status).toBe("active");
+  await expect(planUrl(id)).rejects.toThrow("already on");
+  s.billing_info.failed_payments_count = 1;
+  await syncPaypal(id);
+  expect((await bill(id)).status).toBe("past_due");
+  // They start again with a different card. The failing one is replaced, not kept alongside.
+  const url2 = await planUrl(id), s2 = p.subs.find((x) => x.links[0].href === url2);
+  p.approve(s2);
+  await syncPaypal(id);
+  expect([s.status, (await bill(id)).status, (await bill(id)).paypal_id]).toEqual(["CANCELLED", "active", s2.id]);
+  p.setDown(true);
+  await expect(flow.endService(id)).rejects.toThrow();
+  expect((await bill(id)).status).toBe("active"); // Not marked as ended while PayPal could still charge
+  p.setDown(false);
+  await flow.endService(id);
+  expect([s2.status, (await bill(id)).status]).toEqual(["CANCELLED", "cancelled"]);
+});
+
+test("first month by Zelle, then PayPal starts when that month ends", async () => {
+  const p = fakePaypal(), id = await hire("dana@lee.test");
+  await firstPaymentSent(id, "zelle");
+  await firstPaymentSent(id, "zelle");
+  await expect(firstPaymentSent(id, "cashapp")).rejects.toThrow("Pick how");
+  expect((await bill(id)).status).toBe("unpaid");
+  expect(await db.query(`select recipient from emails where subject like 'Confirm%'`)).toEqual([{ recipient: "boss@agency.test" }]);
+  await flow.markPaid(id);
+  const b = await bill(id);
+  expect(b).toMatchObject({ status: "active", first_sent_at: null });
+  await db.query(`update billing set paid_until = now() + interval '3 days' where request_id = $1`, [id]);
+  await checkBilling(); await checkBilling();
+  expect(await db.query(`select 1 from emails where subject like 'Your plan is paid until%'`)).toHaveLength(1);
+  const url = await planUrl(id), s = p.subs.find((x) => x.links[0].href === url);
+  expect(+new Date(s.start_time)).toBe(+new Date((await bill(id)).paid_until)); // No double charge
+  p.approve(s, false);
+  await db.query(`update billing set paid_until = now() - interval '1 minute' where request_id = $1`, [id]);
+  await checkBilling();
+  expect((await bill(id)).status).toBe("active"); // PayPal is on and about to charge
+  s.status = "CANCELLED";
+  await syncPaypal(id);
+  await checkBilling();
+  expect(await bill(id)).toMatchObject({ status: "past_due", paypal_id: null });
+  await firstPaymentSent(id, "zelle"); // Only for the first month
+  expect((await bill(id)).first_sent_at).toBeNull();
+});
+
+test("a subscription approved after service ended is stopped", async () => {
+  const p = fakePaypal(), id = await hire("dana@lee.test");
+  await planUrl(id);
+  await flow.endService(id);
+  p.approve(p.subs[0]);
+  await checkBilling();
+  expect(p.subs[0].status).toBe("CANCELLED");
 });

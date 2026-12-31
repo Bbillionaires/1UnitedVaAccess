@@ -11,7 +11,7 @@ import * as flow from "@/lib/flow";
 import { FlowError } from "@/lib/flow";
 import { isEmail, isHttpsUrl, LANGUAGES, readAnswers, SKILLS, SOFTWARE } from "@/lib/intake";
 import { isTimezone } from "@/lib/slots";
-import { billingPortalUrl, checkoutUrl } from "@/lib/stripe";
+import { firstPaymentSent, planUrl } from "@/lib/paypal";
 import { PROVIDERS } from "@/lib/tools";
 import { slugify, type Kind } from "@/lib/tools/types";
 
@@ -168,12 +168,10 @@ export const connectToolAction = async (_: State, f: FormData) => clientStep(f, 
 export async function payAction(_: State, f: FormData): Promise<State> {
   return run(async () => {
     const id = await ownRequest(f);
-    const b = await one(db, `select * from billing where request_id = $1`, [id]);
-    if (!b || b.status === "cancelled") throw new FlowError("There's nothing to pay on this account.");
-    if (!config.stripeKey) throw new FlowError("Online payment isn't switched on yet. We'll send you an invoice.");
-    redirect(b.stripe_subscription_id ? await billingPortalUrl(id) : await checkoutUrl(id));
+    redirect(await planUrl(id));
   });
 }
+export const sentAction = async (_: State, f: FormData) => clientStep(f, (id) => firstPaymentSent(id, str(f, "method")));
 
 // ---------- VA ----------
 
@@ -238,8 +236,8 @@ export const teamBillingAction = async (_: State, f: FormData) =>
       switch (str(f, "do")) {
         case "paid":
         case "overdue":
-          if (b?.stripe_subscription_id) throw new FlowError("Stripe manages this client's payments. Change it there.");
-          return flow.applyBilling(id, str(f, "do") === "paid" ? "active" : "past_due", "team");
+          if (b?.paypal_id) throw new FlowError("PayPal reports this client's payments, so this changes by itself.");
+          return str(f, "do") === "paid" ? flow.markPaid(id) : flow.applyBilling(id, "past_due", "team");
         case "lock": return flow.setManualLock(id, true);
         case "release": return flow.setManualLock(id, false);
         case "end": return flow.endService(id);

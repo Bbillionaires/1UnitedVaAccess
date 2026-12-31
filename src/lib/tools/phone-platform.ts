@@ -7,8 +7,8 @@ export const onPlatform = (id: string | null | undefined): id is string => !!id?
 
 async function api(method: string, path: string, body?: unknown) {
   const c = config.phonePlatform;
-  if (!c) throw new Error("The phone platform is not connected");
-  return (await call("Phone platform", `${c.url}/api/v1/accounts${path}`, {
+  if (!c) throw new Error("One United Calls is not connected");
+  return (await call("One United Calls", `${c.url}/api/v1/accounts${path}`, {
     method, headers: { Authorization: `Bearer ${c.key}`, "Content-Type": "application/json" }, body: body ? JSON.stringify(body) : undefined,
   })).body;
 }

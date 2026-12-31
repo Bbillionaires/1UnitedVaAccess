@@ -13,7 +13,7 @@ export const metadata: Metadata = { title: "Clients" };
 export default async function Admin() {
   await requireAdmin();
   const rows = await db.query(
-    `select r.*, u.name client_name, m.starts_at, m.ends_at, m.sync, m.meet_url, v.name va_name, b.status billing_status, b.monthly_cents, b.grace_until, b.manual_lock,
+    `select r.*, u.name client_name, m.starts_at, m.ends_at, m.sync, m.meet_url, v.name va_name, b.status billing_status, b.monthly_cents, b.grace_until, b.manual_lock, b.first_sent_at,
        (select count(*) from candidates c where c.request_id = r.id and c.status in ('invited','accepted')) picks
      from requests r join users u on u.id = r.client_user_id join meetings m on m.request_id = r.id left join vas v on v.id = r.chosen_va_id left join billing b on b.request_id = r.id
      order by r.id desc limit 200`);
@@ -26,6 +26,7 @@ export default async function Admin() {
   }));
   for (const r of rows) {
     const href = `/admin/requests/${r.id}`;
+    if (r.first_sent_at && r.stage === "hired") todo.push({ id: `b${r.id}`, href, text: `${r.business_name}: check that their first payment arrived` });
     if (r.stage !== "booked") continue;
     if (new Date(r.ends_at) < now) todo.push({ id: `p${r.id}`, href, text: `${r.business_name}: call is over, no VA chosen yet` });
     else {

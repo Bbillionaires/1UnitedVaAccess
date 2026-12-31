@@ -2,7 +2,6 @@ import { afterEach, expect, test } from "vitest";
 import { openSlots, zoned } from "@/lib/slots";
 import { safeNext } from "@/lib/auth";
 import { scoreVa } from "@/lib/matching";
-import { billingStatus } from "@/lib/stripe";
 import { PROVIDERS, shouldLock } from "@/lib/tools";
 
 afterEach(() => { delete process.env.AGENCY_TIMEZONE; });
@@ -43,12 +42,6 @@ test("tools lock only after the grace period, by hand, or when service ends", ()
 test("sign-in only ever returns to this site", () => {
   expect(safeNext("/portal/3")).toBe("/portal/3");
   for (const bad of ["//evil.com", "/\\evil.com", "https://evil.com", "javascript:alert(1)", undefined]) expect(safeNext(bad)).toBe("/account");
-});
-
-test("Stripe statuses", () => {
-  expect(billingStatus("trialing")).toBe("active");
-  expect(billingStatus("unpaid")).toBe("past_due");
-  expect(billingStatus("incomplete")).toBeNull();
 });
 
 test("ids are read from pasted links so hand-made tools can still be locked", () => {

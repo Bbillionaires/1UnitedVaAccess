@@ -33,8 +33,12 @@ export const config = {
 
   // Money
   get graceDays() { return num("GRACE_DAYS", 5); },
-  get stripeKey() { return env("STRIPE_SECRET_KEY"); },
-  get stripeWebhookSecret() { return env("STRIPE_WEBHOOK_SECRET"); },
+  get paypal() {
+    const id = env("PAYPAL_CLIENT_ID"), secret = env("PAYPAL_CLIENT_SECRET");
+    return id && secret ? { id, secret, base: env("PAYPAL_API_BASE") ?? "https://api-m.paypal.com" } : undefined;
+  },
+  get zelle() { return env("ZELLE_TO"); },
+  get cashapp() { const t = env("CASHAPP_TAG"); return t && `$${t.replace(/^\$/, "")}`; },
 
   get google() {
     const id = env("GOOGLE_CLIENT_ID"), secret = env("GOOGLE_CLIENT_SECRET"), refresh = env("GOOGLE_REFRESH_TOKEN");

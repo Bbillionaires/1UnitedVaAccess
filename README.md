@@ -31,11 +31,12 @@ Open http://localhost:3000. It runs with a built-in database and six made-up VAs
 
 Anything without keys becomes a manual step under "Needs you", so you can open before they're all in.
 
-- **Stripe.** Add a webhook to `/api/stripe` for `checkout.session.completed`, `invoice.paid`, `invoice.payment_failed`, `customer.subscription.updated` and `customer.subscription.deleted`. Turn on the customer portal.
+- **PayPal.** Keys from a live app on a PayPal business account. Clients approve once and PayPal charges them monthly. The scheduled run reads payments from PayPal, so there is no webhook to add.
+- **Zelle and Cash App.** Offered for the first month only. You confirm the money arrived on the client's page, and they have a month to turn on PayPal.
 - **Google.** An OAuth client with the Calendar API and the `https://www.googleapis.com/auth/calendar` scope, plus a refresh token for the account that hosts calls. Publish the OAuth app, because refresh tokens expire after 7 days in testing mode. Block holidays on that calendar and they won't be offered.
 - **Slack.** A paid workspace. Bot scopes: `groups:write`, `chat:write`, `users:read`, `users:read.email`, `conversations.connect:write`. User scope: `groups:write`.
 - **Trello.** A key and token from an account that administers the workspace. Free workspaces limit boards and collaborators.
-- **Phone platform.** Our own phone system, kept in a separate project so it can be branded or sold on its own. Set its address and key and clients get a Phone tab here. RingCentral isn't needed then.
+- **One United Calls.** Our own phone system, kept in a separate project so it can be branded or sold on its own. Set its address and key and clients get a Phone tab here, where each one registers their own phone account. RingCentral isn't needed then.
 - **RingCentral.** An app with JWT sign-in and the Edit Accounts permission, which RingCentral has to approve. Its API creates the user, but a person assigns the number.
 
 ## Code
