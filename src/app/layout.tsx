@@ -5,6 +5,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { BRAND } from "@/lib/config";
 import { currentUser } from "@/lib/auth";
+import { phonesFor } from "@/lib/phones";
 import { signOutAction } from "./actions";
 
 export const metadata: Metadata = {
@@ -15,6 +16,7 @@ export const dynamic = "force-dynamic";
 
 export default async function Layout({ children }: { children: React.ReactNode }) {
   const user = await currentUser();
+  const hasPhone = !!user && (await phonesFor(user.id)).length > 0;
   return (
     <html lang="en">
       <body>
@@ -25,6 +27,7 @@ export default async function Layout({ children }: { children: React.ReactNode }
               <Link href="/vas">Meet the VAs</Link>
               {user ? (
                 <>
+                  {hasPhone && <Link href="/phone">Phone</Link>}
                   <Link href="/account">{user.isAdmin ? "Team" : "Your account"}</Link>
                   <form action={signOutAction}><button className="link">Sign out</button></form>
                 </>

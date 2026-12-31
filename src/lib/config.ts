@@ -48,6 +48,11 @@ export const config = {
     const key = env("TRELLO_API_KEY"), token = env("TRELLO_TOKEN"), workspaceId = env("TRELLO_WORKSPACE_ID");
     return key && token && workspaceId ? { key, token, workspaceId } : undefined;
   },
+  /** Our own phone system, a separate product this site connects to. Used instead of RingCentral when set. */
+  get phonePlatform() {
+    const url = env("PHONE_PLATFORM_URL"), key = env("PHONE_PLATFORM_KEY");
+    return url && key ? { url: url.replace(/\/$/, ""), key } : undefined;
+  },
   get ringcentral() {
     const id = env("RINGCENTRAL_CLIENT_ID"), secret = env("RINGCENTRAL_CLIENT_SECRET"), jwt = env("RINGCENTRAL_JWT"),
       email = env("RINGCENTRAL_LINE_EMAIL");

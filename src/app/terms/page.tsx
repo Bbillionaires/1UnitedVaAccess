@@ -9,7 +9,8 @@ export default function Terms() {
     <main className="wrap narrow stack-lg">
       <h1>Service rules</h1>
       <section className="stack"><h2>Paying for your VA</h2><p>Your plan is billed monthly. The price is your VA's hourly rate times your weekly hours, averaged over the year. Your first payment is due within {days} days of choosing your VA.</p></section>
-      <section className="stack"><h2>Tools we manage</h2><p>Your Slack channel, and any Trello board or phone line we create, sit in our accounts. We pay for them and give you and your VA access.</p>
+      <section className="stack"><h2>Tools we manage</h2><p>Your Slack channel, and any Trello board or phone line we create, sit in our accounts. We give you and your VA access.</p>
+        {config.phonePlatform && <p>Calls aren't part of your VA plan. You add money to your phone balance and calls are taken from it. When it runs out, calls stop until you add more, but 911 still works. 911 sends help to the address you give us, not to wherever your VA is.</p>}
         <p>If a payment fails or is late, we'll email you. If it's still unpaid after {days} days, access to the tools we manage pauses for you and your VA. We don't delete your work when that happens, and access comes back when your account is up to date.</p></section>
       <section className="stack"><h2>Tools you own</h2><p>Accounts you create are yours. We never lock you out of them, and you decide who has access.</p></section>
       <section className="stack"><h2>Your information</h2><p>Tasks, contacts and messages about your business belong to you. You can ask for a copy at any time, including while access is paused or after you leave.</p></section>

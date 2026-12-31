@@ -3,10 +3,11 @@ import { startTransition, useActionState, useEffect, useRef, useState } from "re
 import { bookAction, type State } from "@/app/actions";
 import { INTAKE } from "@/lib/intake";
 import { Field, Trap } from "./fields";
-import { SlotPicker } from "./SlotPicker";
+import { SlotPicker, useReady } from "./SlotPicker";
 
 export function BookForm({ slots, fallbackTz }: { slots: string[]; fallbackTz: string }) {
   const [state, run, pending] = useActionState(bookAction, {} as State);
+  const ready = useReady();
   const [step, setStep] = useState(0);
   const [missing, setMissing] = useState<Record<string, string>>({});
   const form = useRef<HTMLFormElement>(null);
@@ -70,7 +71,7 @@ export function BookForm({ slots, fallbackTz }: { slots: string[]; fallbackTz: s
       {state.error && <p className="note bad" role="alert">{state.error}</p>}
       <div className="row">
         {step > 0 && <button type="button" className="btn quiet" onClick={() => go(step - 1)}>Back</button>}
-        <button className="btn" disabled={pending}>{step < last ? "Continue" : pending ? "Booking…" : "Book the call"}</button>
+        <button className="btn" disabled={pending || !ready}>{step < last ? "Continue" : pending ? "Booking…" : "Book the call"}</button>
       </div>
     </form>
   );

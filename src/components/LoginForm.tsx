@@ -9,7 +9,7 @@ export function LoginForm({ next }: { next: string }) {
       {state.devUrl && <p className="note turn">Local development: <a href={state.devUrl}>open the sign-in link</a></p>}</div>;
   }
   return (
-    <form className="stack" onSubmit={(e) => { e.preventDefault(); const d = new FormData(e.currentTarget); startTransition(() => run(d)); }}>
+    <form className="stack" action={run} onSubmit={(e) => { e.preventDefault(); const d = new FormData(e.currentTarget); startTransition(() => run(d)); }}>
       <input type="hidden" name="next" value={next} />
       <div className="field"><label className="q" htmlFor="email">Email</label><input id="email" name="email" type="email" autoComplete="email" required /></div>
       {state.error && <p className="err" role="alert">{state.error}</p>}

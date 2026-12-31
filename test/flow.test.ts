@@ -3,6 +3,7 @@ import { db, one } from "@/lib/db";
 import * as flow from "@/lib/flow";
 import type { Answers } from "@/lib/intake";
 import { seedSampleVas } from "@/lib/sample-data";
+import { phonesFor } from "@/lib/phones";
 import { PROVIDERS } from "@/lib/tools";
 
 const answers = (email: string, more: Answers = {}): Answers => ({
@@ -169,6 +170,44 @@ test("connected: Slack opens on choice, Trello after payment, both lock and reop
   expect((await tool(id, "trello")).status).toBe("active");
   expect(await tool(id, "slack")).toMatchObject({ status: "active", todo: "finish" });
   expect(sent("conversations.unarchive")[0].auth).toBe("Bearer xoxp"); // Bots aren't allowed to
+});
+
+test("our phone platform: a phone after payment, paused and brought back with everything else", async () => {
+  fakeServices();
+  process.env.PHONE_PLATFORM_URL = "https://phone.test";
+  process.env.PHONE_PLATFORM_KEY = "k";
+  const real = fetch, phone: { method: string; url: string; body: any }[] = [];
+  vi.stubGlobal("fetch", async (u: any, init: any = {}) => {
+    if (!String(u).startsWith("https://phone.test")) return real(u, init);
+    phone.push({ method: init.method, url: String(u), body: JSON.parse(init.body) });
+    return Response.json({ id: "7" });
+  });
+  try {
+    const id = await hire("dana@lee.test", { phone: "agency" });
+    expect(await phonesFor((await one(db, `select client_user_id from requests where id = $1`, [id]))!.client_user_id)).toEqual([]);
+    await flow.applyBilling(id, "active", "team");
+    await flow.settle(id);
+    expect(await tool(id, "phone")).toMatchObject({ status: "active", todo: null, external_id: "platform:7", url: `http://localhost:3000/phone/${id}` });
+    const r = (await one(db, `select r.client_user_id, v.user_id from requests r join vas v on v.id = r.chosen_va_id where r.id = $1`, [id]))!;
+    for (const u of [r.client_user_id, r.user_id]) expect(await phonesFor(u)).toHaveLength(1);
+    const other = (await one(db, `select user_id from vas where user_id <> $1`, [r.user_id]))!.user_id;
+    expect(await phonesFor(other)).toEqual([]);
+    await flow.applyBilling(id, "past_due", "team");
+    await expireGrace(id);
+    await flow.runSchedule();
+    expect((await tool(id, "phone")).status).toBe("locked");
+    await flow.applyBilling(id, "active", "team");
+    await flow.settle(id);
+    expect((await tool(id, "phone")).status).toBe("active");
+    expect(phone.map((p) => [p.method, p.url, p.body])).toEqual([
+      ["POST", "https://phone.test/api/v1/accounts", { ref: String(id), name: expect.any(String) }],
+      ["PATCH", "https://phone.test/api/v1/accounts/7", { locked: true }],
+      ["PATCH", "https://phone.test/api/v1/accounts/7", { locked: false }],
+    ]);
+  } finally {
+    delete process.env.PHONE_PLATFORM_URL;
+    delete process.env.PHONE_PLATFORM_KEY;
+  }
 });
 
 test("clients on paid Slack get a Slack Connect invite", async () => {

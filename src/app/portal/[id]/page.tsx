@@ -10,6 +10,7 @@ import { db, one, type Row } from "@/lib/db";
 import { availableSlots, monthlyCents } from "@/lib/flow";
 import { formatWhen } from "@/lib/slots";
 import { shouldLock, type Tool } from "@/lib/tools";
+import { onPlatform } from "@/lib/tools/phone-platform";
 import { KIND_NAME } from "@/lib/tools/types";
 import { cancelAction, chooseAction, connectToolAction, payAction, rescheduleAction, toolOwnerAction } from "../../actions";
 
@@ -126,8 +127,8 @@ function ToolCard({ kind, tool, r, partners }: { kind: "slack" | "trello" | "pho
       {tool?.status === "active" && (
         <>
           {tool.todo === "finish" && kind === "slack" ? <p>Your channel is open. Look for a Slack invitation in your email, sent by our team.</p>
-            : kind === "phone" ? <p>{tool.url?.replace("tel:", "")}</p> : null}
-          {tool.url && !(tool.todo === "finish") && <div><a className="btn quiet sm" href={tool.url} target="_blank" rel="noopener">{kind === "phone" ? "Call" : `Open ${kind === "slack" ? "Slack" : tool.owner === "agency" ? "Trello" : "your board"}`}</a></div>}
+            : kind === "phone" ? <p>{tool.url?.startsWith("tel:") ? tool.url.slice(4) : "Choose your number, add money for calls, and make calls right here. Calls are pay as you go, separate from your VA plan."}</p> : null}
+          {onPlatform(tool.external_id) ? <div><Link className="btn sm" href={`/phone/${r.id}`}>Open your phone</Link></div> : tool.url && !(tool.todo === "finish") && <div><a className="btn quiet sm" href={tool.url} target="_blank" rel="noopener">{kind === "phone" ? "Call" : `Open ${kind === "slack" ? "Slack" : tool.owner === "agency" ? "Trello" : "your board"}`}</a></div>}
           <p className="small soft">{tool.owner === "agency" ? "Managed by us." : "This account is yours."}</p>
         </>
       )}

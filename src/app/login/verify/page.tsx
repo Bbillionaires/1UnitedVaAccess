@@ -4,7 +4,7 @@ import { ActionForm } from "@/components/ActionForm";
 import { safeNext } from "@/lib/auth";
 import { verifyAction } from "../../actions";
 
-export const metadata: Metadata = { title: "Sign in", referrer: "no-referrer", robots: { index: false } };
+export const metadata: Metadata = { title: "Sign in", referrer: "same-origin", robots: { index: false } };
 
 /** Signing in takes a click, because email scanners open links on their own and would use the token up. */
 export default async function Verify({ searchParams }: { searchParams: Promise<{ token?: string; next?: string }> }) {

@@ -1,5 +1,6 @@
 import { config } from "../config";
 import { call } from "../http";
+import { onPlatform, openPhone, setPhoneLocked } from "./phone-platform";
 import type { Provider } from "./types";
 
 async function rc(method: string, path: string, body?: unknown) {
@@ -16,9 +17,13 @@ async function rc(method: string, path: string, body?: unknown) {
 }
 
 export const phoneProvider: Provider = {
-  configured: () => !!config.ringcentral,
+  configured: () => !!(config.phonePlatform || config.ringcentral),
 
   async create(c, existingId, save) {
+    if (config.phonePlatform && (!existingId || onPlatform(existingId))) {
+      await save(await openPhone(c.requestId, c.business));
+      return { url: `${config.appUrl}/phone/${c.requestId}` };
+    }
     let id = existingId;
     if (!id) {
       // Registered to an address we own (phones+12@...), so password resets come to us, not the VA or client.
@@ -31,7 +36,7 @@ export const phoneProvider: Provider = {
     }
     return { finish: `RingCentral user ${id} is created. In the RingCentral admin portal, assign it a number and give ${c.vaName} access. Then enter the number here.` };
   },
-  lock: async (id) => void (await rc("PUT", `/extension/${id}`, { status: "Disabled" })),
-  unlock: async (id) => void (await rc("PUT", `/extension/${id}`, { status: "Enabled" })),
+  lock: async (id) => onPlatform(id) ? setPhoneLocked(id, true) : void (await rc("PUT", `/extension/${id}`, { status: "Disabled" })),
+  unlock: async (id) => onPlatform(id) ? setPhoneLocked(id, false) : void (await rc("PUT", `/extension/${id}`, { status: "Enabled" })),
   idFromUrl: () => null,
 };

@@ -9,7 +9,7 @@ First draft, for you to change. The questions live in `src/lib/intake.ts`, so a 
 | 1. Book | Answers the questions and picks a time | Two VAs matched, calendar invite and Meet link sent, bios emailed | Steps in only if fewer than two VAs match |
 | 2. Meet | Reads the bios and joins the call | VAs asked to confirm, anyone who can't come replaced, reminders sent | Hosts the call |
 | 3. Choose | Picks a VA and accepts the service rules, or asks to meet two others | Slack channel created with the first tasks posted | Sends the Slack guest invite, unless the client is on paid Slack |
-| 4. Pay | Starts the monthly plan | Trello board and phone user created | Assigns the phone number |
+| 4. Pay | Starts the monthly plan | Trello board and phone created. Client picks a number and adds money for calls | Confirms Zelle and Cash App payments |
 | 5. Work | Uses the tools | Watches payments | Nothing |
 
 ## The questions
@@ -40,7 +40,7 @@ First draft, for you to change. The questions live in `src/lib/intake.ts`, so a 
 ## When a client doesn't pay
 
 1. A payment fails, or the first one isn't made. The client gets 5 days (`GRACE_DAYS`).
-2. After that, tools you own lock: the Slack channel is archived, the Trello board is closed, the phone user is disabled.
+2. After that, tools you own lock: the Slack channel is archived, the Trello board is closed, the phone is paused and any live call ends. 911 still works.
 3. When they pay, everything reopens. Nothing is deleted.
 
 You can also lock or release a client by hand on their page.
@@ -55,9 +55,9 @@ Checked December 2026. Confirm terms with each company before counting on them.
 
 | Tool | Program | Next step |
 | --- | --- | --- |
-| [Quo](https://www.quo.com/partners) (phone, formerly OpenPhone) | 20% commission on referred customers | Apply |
+| [Quo](https://www.quo.com/partners) (phone, formerly OpenPhone) | 20% commission on referred customers. Doesn't allow cold calling, so don't send those clients | Apply |
 | [Google Workspace](https://workspace.google.com/landing/partners/referral/) | $8 to $23 for each new US user | Join |
-| [RingCentral](https://www.ringcentral.com/us/en/blog/ringcentrals-affiliate-program/) | Customer referral program is closed. Affiliate program published rates in 2020 | Ask for current terms |
+| [RingCentral](https://affiliates.ringcentral.com/) | Affiliate program lists $100 per RingEX line sold and $10 per free trial. Its rules say RingEX isn't for call center calling | Apply |
 | Slack | Outside listings disagree on the rate | Ask Slack before relying on it |
 | Trello | None found | Plain link |
 

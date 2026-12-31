@@ -3,7 +3,7 @@ import { startTransition, useActionState } from "react";
 import type { State } from "@/app/actions";
 import { LANGUAGES, SKILLS, SOFTWARE, type Question } from "@/lib/intake";
 import { Field, Trap } from "./fields";
-import { useTimezone } from "./SlotPicker";
+import { useReady, useTimezone } from "./SlotPicker";
 
 const ABOUT: Question[] = [
   { id: "name", label: "Name clients will see", type: "text", required: true, max: 80 },
@@ -22,6 +22,7 @@ const LINKS: Question[] = [
 
 export function ProfileForm({ action, apply, values = {} }: { action: (s: State, f: FormData) => Promise<State>; apply?: boolean; values?: Record<string, any> }) {
   const [state, run, pending] = useActionState(action, {} as State);
+  const ready = useReady();
   const detected = useTimezone("UTC");
   const err = state.errors ?? {};
   const tz = values.timezone ?? detected;
@@ -51,7 +52,7 @@ export function ProfileForm({ action, apply, values = {} }: { action: (s: State,
         {(state.error || state.errors) && <p className="note bad">{state.error ?? "Some answers need another look. They're marked above."}</p>}
         {state.ok && <p className="note good">{state.ok}</p>}
       </div>
-      <div><button className="btn" disabled={pending}>{pending ? "Saving…" : apply ? "Send application" : "Save profile"}</button></div>
+      <div><button className="btn" disabled={pending || !ready}>{pending ? "Saving…" : apply ? "Send application" : "Save profile"}</button></div>
     </form>
   );
 }

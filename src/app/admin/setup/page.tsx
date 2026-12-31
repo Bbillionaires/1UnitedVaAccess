@@ -12,6 +12,7 @@ export default async function Setup() {
     ["Google Calendar and Meet", !!config.google, "Checks your calendar, sends invites and creates the call link.", "You add a Meet link to each call by hand."],
     ["Slack", !!config.slack, "Opens a channel when a client chooses a VA, and locks it if they don't pay.", "You create, lock and unlock channels by hand. Each one shows up under Needs you."],
     ["Trello", !!config.trello, "Creates boards in your workspace and closes them if a client doesn't pay.", "You create, lock and unlock boards by hand."],
+    ["Phone platform", !!config.phonePlatform, "Gives each client a phone inside this site, and pauses it if they don't pay. Used instead of RingCentral.", "New phone lines use RingCentral, or you set them up by hand."],
     ["RingCentral", !!config.ringcentral, "Creates and disables phone users in your account. You assign the number.", "You set up and disable phone lines by hand."],
     ["Stripe", !!(config.stripeKey && config.stripeWebhookSecret), "Charges clients monthly and reports failed payments.", "You invoice clients yourself and mark them paid or overdue."],
     ["Scheduled run", !!config.cronSecret, "Accepts the timer that locks overdue accounts and sends reminders. Make sure something calls /api/cron.", "Overdue accounts won't lock and reminders won't send."],

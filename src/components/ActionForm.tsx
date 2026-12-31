@@ -8,8 +8,9 @@ export function ActionForm({ action, fields = {}, label, busy = "Working…", ki
   kind?: string; confirm?: string; className?: string; children?: React.ReactNode;
 }) {
   const [state, run, pending] = useActionState(action, {} as State);
+  // "action" covers a click made before the page has finished loading; after that, onSubmit takes over.
   return (
-    <form className={className} onSubmit={(e) => {
+    <form className={className} action={confirm ? undefined : run} onSubmit={(e) => {
       e.preventDefault();
       if (confirm && !window.confirm(confirm)) return;
       const data = new FormData(e.currentTarget);

@@ -2,6 +2,8 @@
 import { useSyncExternalStore } from "react";
 
 const never = () => () => {};
+/** False until the page can handle clicks. Submitting before then would put the answers in the address bar. */
+export const useReady = () => useSyncExternalStore(never, () => true, () => false);
 export const useTimezone = (fallback: string) =>
   useSyncExternalStore(never, () => Intl.DateTimeFormat().resolvedOptions().timeZone || fallback, () => fallback);
 

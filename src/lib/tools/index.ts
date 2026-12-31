@@ -54,7 +54,7 @@ async function provision(id: number) {
   }
   try {
     const made = await p.create(await context(tool.request_id), tool.external_id, (external_id) => set(id, { external_id }));
-    const waiting = tool.kind === "phone";
+    const waiting = tool.kind === "phone" && !made.url; // RingCentral lines still need a number by hand
     await set(id, { status: waiting ? "pending" : "active", todo: made.finish ? "finish" : null, url: made.url ?? null, detail: made.finish ?? null });
     await log(db, tool.request_id, "system", `${name} created`);
   } catch (e) {

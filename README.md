@@ -35,6 +35,7 @@ Anything without keys becomes a manual step under "Needs you", so you can open b
 - **Google.** An OAuth client with the Calendar API and the `https://www.googleapis.com/auth/calendar` scope, plus a refresh token for the account that hosts calls. Publish the OAuth app, because refresh tokens expire after 7 days in testing mode. Block holidays on that calendar and they won't be offered.
 - **Slack.** A paid workspace. Bot scopes: `groups:write`, `chat:write`, `users:read`, `users:read.email`, `conversations.connect:write`. User scope: `groups:write`.
 - **Trello.** A key and token from an account that administers the workspace. Free workspaces limit boards and collaborators.
+- **Phone platform.** Our own phone system, kept in a separate project so it can be branded or sold on its own. Set its address and key and clients get a Phone tab here. RingCentral isn't needed then.
 - **RingCentral.** An app with JWT sign-in and the Edit Accounts permission, which RingCentral has to approve. Its API creates the user, but a person assigns the number.
 
 ## Code
