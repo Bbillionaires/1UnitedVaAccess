@@ -23,8 +23,8 @@ export function VaCard({ va, reasons, children }: { va: Row; reasons?: string[];
 
 const STOPS = [
   ["Tell us what you need", "Answer a few questions and pick a time."],
-  ["Read two bios", "We match two VAs to your answers and send you both."],
-  ["Meet them on one call", "Talk to both on Google Meet."],
+  ["Read their bios", "We match VAs to your answers and send you their bios."],
+  ["Meet them on one call", "Talk to them on Google Meet."],
   ["Choose your VA", "Your shared Slack channel opens right away."],
   ["Start with tools ready", "Task board and phone line, set up by us or connected by you."],
 ];

@@ -59,7 +59,7 @@ export function BookForm({ slots, fallbackTz }: { slots: string[]; fallbackTz: s
       <div className="stack">
         <p className="soft">Step {step + 1} of {last + 1}</p>
         <h1 ref={heading} tabIndex={-1} style={{ outline: "none", boxShadow: "none" }}>{step < last ? INTAKE[step].title : "Your call"}</h1>
-        <p className="soft">{step < last ? INTAKE[step].intro : "You'll meet two VAs matched to your answers, over Google Meet."}</p>
+        <p className="soft">{step < last ? INTAKE[step].intro : "You'll meet VAs matched to your answers, over Google Meet."}</p>
       </div>
       {INTAKE.map((s, i) => (
         <div key={s.title} data-step={i} className="stack-lg" hidden={i !== step}>

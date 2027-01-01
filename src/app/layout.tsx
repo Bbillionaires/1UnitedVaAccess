@@ -10,7 +10,7 @@ import { signOutAction } from "./actions";
 
 export const metadata: Metadata = {
   title: { default: `${BRAND}: meet and hire a virtual assistant`, template: `%s | ${BRAND}` },
-  description: "Tell us what you need, meet two matched virtual assistants on one call, and start with your tools already set up.",
+  description: "Tell us what you need, meet matched virtual assistants on one call, and start with your tools already set up.",
 };
 export const dynamic = "force-dynamic";
 

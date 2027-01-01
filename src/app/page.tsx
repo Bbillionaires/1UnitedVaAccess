@@ -9,8 +9,8 @@ export default async function Home() {
       <section className="hero">
         <div className="wrap">
           <div className="stack" style={{ gap: "1.5rem" }}>
-            <h1>Meet two assistants. Choose the one who fits.</h1>
-            <p className="lead">Tell us what you want off your plate. We'll put two matched virtual assistants on one call with you, and have your tools ready for whoever you choose.</p>
+            <h1>Meet assistants. Choose the one who fits.</h1>
+            <p className="lead">Tell us what you want off your plate. We'll put matched virtual assistants on one call with you, and have your tools ready for whoever you choose.</p>
             <div className="row"><Link className="btn" href="/book">Book a call</Link><Link className="btn quiet" href="/vas">Meet the VAs</Link></div>
           </div>
           <Track />
